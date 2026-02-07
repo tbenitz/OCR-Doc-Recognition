@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ticket Classifier Pro (v31)</title>
+  <script src="https://unpkg.com/tesseract.js@v5/dist/tesseract.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    :root {
+      --primary: #2563eb; --primary-light: #eff6ff; --primary-hover: #1d4ed8;
+      --bg: #f1f5f9; --surface: #ffffff; --border: #cbd5e1; --text: #1e293b;
+      --danger: #ef4444; --success: #22c55e;
+    }
+   
+    * { box-sizing: border-box; }
+    body { font-family: 'Inter', sans-serif; margin: 0; padding: 20px; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+   
+    /* Layout */
+    #dashboard { display: grid; grid-template-columns: 280px 1fr 400px; gap: 20px; flex-grow: 1; min-height: 0; }
+    .col { display: flex; flex-direction: column; gap: 15px; overflow-y: auto; padding-right: 5px; }
+    .col-center { border-left: 1px solid var(--border); border-right: 1px solid var(--border); padding: 0 20px; }
+   
+    /* Components */
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+    h1 { margin: 0; font-size: 1.4em; }
+    h3 { margin: 0 0 12px 0; font-size: 1em; text-transform: uppercase; color: #64748b; letter-spacing: 0.5px; }
+   
+    /* Dropzone */
+    #dropzone { border: 2px dashed #94a3b8; border-radius: 12px; padding: 40px 10px; text-align: center; background: #f8fafc; cursor: pointer; transition: 0.2s; }
+    #dropzone:hover, #dropzone.active { border-color: var(--primary); background: var(--primary-light); }
+   
+    /* Results */
+    .result-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 15px; }
+    .res-badge { font-size: 1.5em; font-weight: 800; }
+    .match-chip { font-size: 0.8em; padding: 3px 8px; background: #e2e8f0; border-radius: 4px; display: inline-flex; margin: 2px; align-items: center; }
+   
+    /* Terms */
+    .term { background: white; border: 1px solid var(--border); padding: 4px 8px; border-radius: 6px; font-size: 0.85em; display: inline-flex; align-items: center; gap: 6px; margin: 2px; }
+    .term.hit { background: #dcfce7; border-color: #22c55e; }
+    .term-logic { font-size: 0.7em; background: #e2e8f0; padding: 1px 5px; border-radius: 3px; }
+   
+    /* Editor */
+    .editor-wrapper { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-top: 10px; display: none; }
+    .editor-wrapper.open { display: block; }
+    .toolbar { background: #f8fafc; border-bottom: 1px solid var(--border); padding: 6px; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+    .toolbar button { background: white; border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px; cursor: pointer; color: #475569; font-size: 0.9em; }
+    .editor-content { min-height: 120px; padding: 12px; outline: none; max-height: 250px; overflow-y: auto; background: #fff; }
+   
+    /* Buttons */
+    .btn { padding: 8px 16px; border-radius: 6px; border: none; cursor: pointer; font-weight: 600; font-size: 0.9em; transition: 0.2s; }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-danger { background: var(--danger); color: white; }
+    .btn-secondary { background: #e2e8f0; color: var(--text); }
+    .btn-sm { padding: 4px 10px; font-size: 0.8em; }
+    .btn-icon { padding: 6px 10px; font-size: 0.85em; }
+   
+    a.btn-link { display: inline-block; background: var(--primary); color: white; text-decoration: none; border-radius: 6px; font-weight: 500; margin: 4px 0; text-align: center; cursor: pointer; }
+    a.btn-link.small { padding: 4px 10px; font-size: 0.85em; }
+    a.btn-link.medium { padding: 8px 16px; font-size: 1em; }
+    a.btn-link.large { padding: 12px 20px; font-size: 1.1em; }
+   
+    .history-item { display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 6px; border-radius: 8px; }
+    .history-item:hover { background: #f1f5f9; }
+    .history-item img { width: 100px; height: 100px; object-fit: cover; border-radius: 6px; }
+   
+    details { margin-bottom: 10px; }
+    details summary { padding: 10px; background: #f8fafc; font-weight: 600; cursor: pointer; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; }
+    details[open] summary { border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+   
+    [popover] { border: none; padding: 20px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); width: 420px; background: white; }
+    dialog { border: none; border-radius: 12px; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+    .help-text { font-size: 0.8em; color: #64748b; margin-bottom: 12px; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <header style="margin-bottom: 20px;">
+    <h1>Ticket Classifier <span id="mode-badge" style="font-size:0.5em; background:#e2e8f0; padding:2px 6px; border-radius:4px;">PRO v31</span></h1>
+  </header>
+  <div id="dashboard">
+    <div class="col">
+      <div class="card">
+        <div id="dropzone">
+          <i class="fa-solid fa-cloud-arrow-up" style="font-size:2.5em; margin-bottom:12px; color:#94a3b8;"></i>
+          <div><strong>Drop Image or Paste (Ctrl+V)</strong></div>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" style="display:none;">
+        <div style="margin-top:15px; display:flex; flex-direction:column; gap:8px; font-size:0.85em;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <input type="checkbox" id="deep-scan">
+            <label for="deep-scan">Deep Scan (2× OCR)</label>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <input type="checkbox" id="auto-rotate">
+            <label for="auto-rotate">Auto-correct rotation (slower)</label>
+          </div>
+        </div>
+        <div id="status" style="margin-top:12px; font-weight:600; color:var(--primary);">Ready</div>
+      </div>
+      <div class="card" style="flex-grow:1;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>Recent Scans (last 10)</h3>
+          <button class="btn btn-secondary btn-sm" onclick="clearHistory()">Clear History</button>
+        </div>
+        <div id="history-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    </div>
+    <div class="col col-center">
+      <div id="result-area" style="display:none;">
+        <img id="preview" style="width:100%; max-height:300px; object-fit:contain; background:#000; border-radius:12px; margin-bottom:20px;">
+        <div class="card">
+          <div class="result-header">
+            <div>
+              <div style="font-size:0.8em; color:#64748b; text-transform:uppercase;">Classification</div>
+              <div id="res-type" class="res-badge">--</div>
+            </div>
+            <div id="res-score" style="font-weight:600; background:#f1f5f9; padding:6px 12px; border-radius:8px;">0%</div>
+          </div>
+          <div id="res-reason" style="margin-bottom:10px; font-size:0.9em;">--</div>
+          <div id="res-desc" style="background:#eff6ff; border-left:4px solid var(--primary); padding:15px; border-radius:0 8px 8px 0; margin-bottom:20px; display:none;"></div>
+         
+          <div id="cross-matches" style="margin-bottom:20px; display:none;">
+             <div style="font-size:0.85em; font-weight:600; margin-bottom:8px; color:#64748b;">Other Category Hits</div>
+             <div id="cross-matches-list"></div>
+          </div>
+          <details>
+            <summary>Scoreboard Breakdown</summary>
+            <div id="scoreboard-list" style="padding:12px;"></div>
+          </details>
+          <details open>
+            <summary>Extracted Text</summary>
+            <div id="res-text" style="font-family:monospace; font-size:0.85em; padding:12px; max-height:250px; overflow:auto; white-space:pre-wrap; background:#f8fafc; border-radius:8px;"></div>
+          </details>
+         
+          <div id="unknown-area" class="admin-only" style="margin-top:20px; border-top:1px dashed var(--border); padding-top:15px;">
+            <div style="font-size:0.85em; font-weight:600; margin-bottom:8px;">Suggested Rules (Quick Add)</div>
+            <div id="unknown-list" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+          </div>
+        </div>
+      </div>
+      <div id="empty-state" style="text-align:center; padding:80px 0; color:#94a3b8;">
+        <i class="fa-regular fa-image" style="font-size:4em; margin-bottom:20px;"></i>
+        <p>Drop an image or paste to begin.</p>
+      </div>
+    </div>
+    <div class="col admin-only">
+      <details open class="card">
+        <summary style="cursor:pointer; margin:-20px -20px 10px -20px; padding:20px; border-bottom:1px solid var(--border); border-radius:12px 12px 0 0;">
+          <h3 style="margin:0;">Category Editor (Rich Text)</h3>
+        </summary>
+        <div id="cat-list"></div>
+        <div style="margin-top:16px; display:flex; gap:8px;">
+          <input id="new-cat-input" placeholder="New category name..." style="flex:1;">
+          <button class="btn btn-primary btn-sm" onclick="addCategory()">Add</button>
+        </div>
+      </details>
+      <details open class="card">
+        <summary style="cursor:pointer;">
+          <h3 style="margin:0;">Keyword Rules Manager</h3>
+        </summary>
+        <div class="help-text">
+          <strong>How rules work:</strong><br>
+          • <strong>Exact / Wildcard (*)</strong>: Matches the pattern (use * for wildcards, e.g. "*@example.com").<br>
+          • <strong>OR</strong>: Matches <em>any</em> of the space-separated terms.<br>
+          • <strong>AND</strong>: Matches <em>all</em> of the space-separated terms.<br>
+          Use quotes for phrases, e.g. "exact phrase".
+        </div>
+        <div id="keywords-list" style="padding:10px;"></div>
+      </details>
+      <div style="margin-top:auto; display:flex; flex-direction:column; gap:8px;">
+        <button class="btn btn-secondary" onclick="exportAdmin()">Export Admin Backup</button>
+        <button class="btn btn-primary" onclick="exportClient()">Export Client App</button>
+        <button class="btn btn-danger" onclick="resetAll()">Factory Reset</button>
+      </div>
+    </div>
+  </div>
+  <dialog id="link-dialog">
+    <h3 style="margin-top:0;">Insert Button/Link</h3>
+    <p style="font-size:0.85em; color:#64748b;">Enter full URL (e.g. https://espn.com). If no protocol, https:// will be added automatically.</p>
+    <input id="link-url" placeholder="https://espn.com" style="width:100%; margin-bottom:10px;">
+    <input id="link-text" placeholder="Button Label" style="width:100%; margin-bottom:10px;">
+    <select id="link-size" style="width:100%; margin-bottom:20px;">
+      <option value="small">Small</option>
+      <option value="medium" selected>Medium</option>
+      <option value="large">Large</option>
+    </select>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="btn btn-secondary" onclick="document.getElementById('link-dialog').close()">Cancel</button>
+      <button class="btn btn-primary" onclick="insertCustomLink()">Insert</button>
+    </div>
+  </dialog>
+  <div id="qa-popover" popover>
+    <h3 style="margin:0 0 15px 0;">Add Rule</h3>
+    <form id="qa-form" style="display:grid; gap:12px;">
+      <select id="qa-logic">
+        <option value="single">Exact / Wildcard (*)</option>
+        <option value="or">OR (match any)</option>
+        <option value="and">AND (match all)</option>
+      </select>
+      <input id="qa-word" required placeholder="keyword* or term1 term2">
+      <div style="display:flex; gap:10px;">
+        <input type="number" id="qa-pts" value="5" style="width:60px;">
+        <select id="qa-cat" style="flex:1;"></select>
+      </div>
+      <button type="submit" class="btn btn-primary">Save Rule</button>
+    </form>
+  </div>
+  <script>
+    const STORAGE_KEY = 'ticketClassifierV23';
+    let CLIENT_MODE = false;
+    let activeEditor = null;
+    let currentEdit = null;
+    let savedRange = null;
+    let data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+      keywords: { "Bug": [{w:"error*",p:10,logic:"single"}], "General": [] },
+      categories: ["Bug", "General"],
+      blocked: [],
+      descriptions: {},
+      history: []
+    };
+
+    function save() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch (e) {
+        if (e.name === 'QuotaExceededError') {
+          alert('LocalStorage quota exceeded. Clearing history to free space.');
+          data.history = [];
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        }
+      }
+    }
+
+    function saveSelection() {
+      const sel = window.getSelection();
+      if (sel.rangeCount > 0) {
+        savedRange = sel.getRangeAt(0).cloneRange();
+      }
+    }
+
+    function wildcardToRegex(pattern) {
+      if (!pattern) return /.^/;
+      let str = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*?');
+      const hasWildcard = pattern.includes('*');
+      const start = hasWildcard ? '' : '\\b';
+      const end = hasWildcard ? '' : '\\b';
+      return new RegExp(start + str + end, 'gi');
+    }
+
+    function tokenize(str) { return str.match(/"([^"]+)"|(\S+)/g)?.map(t => t.replace(/"/g, '')) || []; }
+
+    function classify(text) {
+      const scores = {}; const matches = {}; const matchedSet = new Set();
+      data.categories.forEach(c => { scores[c] = 0; matches[c] = []; });
+      Object.keys(data.keywords).forEach(cat => {
+        data.keywords[cat].forEach(rule => {
+          let hit = false; const parts = tokenize(rule.w);
+          if (rule.logic === 'and') hit = parts.every(p => wildcardToRegex(p).test(text));
+          else if (rule.logic === 'or') hit = parts.some(p => wildcardToRegex(p).test(text));
+          else hit = wildcardToRegex(rule.w).test(text);
+          if (hit) { scores[cat] += rule.p; matches[cat].push(rule.w); matchedSet.add(rule.w); }
+        });
+      });
+      const words = text.toLowerCase().match(/\b[a-z]{4,}\b/g) || [];
+      const unknown = [...new Set(words)].filter(w => !matchedSet.has(w) && !data.blocked.includes(w)).slice(0, 10);
+      let best = 'General', max = 0;
+      for (const [c, s] of Object.entries(scores)) { if (s > max) { max = s; best = c; } }
+      return { type: best, score: max, conf: Math.min(0.99, max / 40), scores, matches, matchedSet, unknown };
+    }
+
+    function createRotatedCanvas(img, angle) {
+      const canvas = document.createElement('canvas');
+      const w = img.width;
+      const h = img.height;
+      if (angle === 90 || angle === 270) {
+        canvas.width = h;
+        canvas.height = w;
+      } else {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(angle * Math.PI / 180);
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      return canvas;
+    }
+
+    function createThumbnail(canvas) {
+      const maxSize = 200;
+      const thumb = document.createElement('canvas');
+      let width = canvas.width;
+      let height = canvas.height;
+      if (width > height) {
+        height = (height / width) * maxSize;
+        width = maxSize;
+      } else {
+        width = (width / height) * maxSize;
+        height = maxSize;
+      }
+      thumb.width = width;
+      thumb.height = height;
+      const ctx = thumb.getContext('2d');
+      ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, width, height);
+      return thumb.toDataURL('image/jpeg', 0.9);
+    }
+
+    async function handleFile(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+
+      const blobUrl = URL.createObjectURL(file);
+      document.getElementById('preview').src = blobUrl;
+      document.getElementById('result-area').style.display = 'block';
+      document.getElementById('empty-state').style.display = 'none';
+      document.getElementById('status').textContent = 'Loading Engine...';
+
+      try {
+        const worker = await Tesseract.createWorker('eng', 1, {
+          logger: m => { if (m.status === 'recognizing text') document.getElementById('status').textContent = `Scanning: ${Math.round(m.progress * 100)}%`; }
+        });
+
+        const img = new Image();
+        img.src = blobUrl;
+        await img.decode();
+
+        let useCanvas;
+        let text = '';
+
+        if (document.getElementById('auto-rotate').checked) {
+          document.getElementById('status').textContent = 'Testing rotations...';
+          let bestConf = -1;
+          let bestAngle = 0;
+          let bestTextLength = 0;
+
+          for (const angle of [0, 90, 180, 270]) {
+            document.getElementById('status').textContent = `Testing rotation ${angle}°`;
+            const canvas = createRotatedCanvas(img, angle);
+            const { data } = await worker.recognize(canvas);
+            if (data.confidence > bestConf || (data.confidence === bestConf && data.text.length > bestTextLength)) {
+              bestConf = data.confidence;
+              bestTextLength = data.text.length;
+              bestAngle = angle;
+            }
+          }
+
+          useCanvas = createRotatedCanvas(img, bestAngle);
+          document.getElementById('status').textContent = 'Final scan on best rotation';
+          const { data: { text: t1 } } = await worker.recognize(useCanvas);
+          text = t1;
+        } else {
+          useCanvas = createRotatedCanvas(img, 0);
+          const { data: { text: t1 } } = await worker.recognize(useCanvas);
+          text = t1;
+        }
+
+        if (document.getElementById('deep-scan').checked) {
+          document.getElementById('status').textContent = 'Deep scan additional pass';
+          await worker.setParameters({ tessedit_pageseg_mode: '6' });
+          const { data: { text: t2 } } = await worker.recognize(useCanvas);
+          text += '\n' + t2;
+        }
+
+        const fullDataUrl = useCanvas.toDataURL('image/png');
+        document.getElementById('preview').src = fullDataUrl;
+        URL.revokeObjectURL(blobUrl);
+
+        const res = classify(text);
+        renderResult(res, text, fullDataUrl);
+
+        const thumbUrl = createThumbnail(useCanvas);
+        data.history.unshift({ url: thumbUrl, type: res.type, score: res.score });
+        data.history = data.history.slice(0, 10);
+        save();
+        renderHistory();
+
+        document.getElementById('status').textContent = 'Complete';
+        await worker.terminate();
+      } catch (err) {
+        console.error(err);
+        document.getElementById('status').textContent = 'OCR Error';
+      }
+    }
+
+    function renderResult(res, text, url) {
+      document.getElementById('res-type').textContent = res.type;
+      document.getElementById('res-type').style.color = getCatColor(res.type);
+      document.getElementById('res-score').textContent = `${Math.round(res.conf * 100)}%`;
+      document.getElementById('res-reason').textContent = `Matched ${res.matchedSet.size} keywords. Score: ${res.score}`;
+     
+      const descDiv = document.getElementById('res-desc');
+      if (data.descriptions[res.type]) {
+        descDiv.innerHTML = `<strong>Category Information:</strong><div style="margin-top:5px;">${data.descriptions[res.type]}</div>`;
+        descDiv.style.display = 'block';
+      } else {
+        descDiv.style.display = 'none';
+      }
+
+      const cmList = document.getElementById('cross-matches-list');
+      cmList.innerHTML = ''; let hasCross = false;
+      Object.entries(res.matches).forEach(([cat, terms]) => {
+        if (cat !== res.type && terms.length) {
+          hasCross = true;
+          terms.forEach(t => { cmList.innerHTML += `<span class="match-chip" style="border:1px solid ${getCatColor(cat)}; color:${getCatColor(cat)};">${cat}: ${t}</span>`; });
+        }
+      });
+      document.getElementById('cross-matches').style.display = hasCross ? 'block' : 'none';
+
+      document.getElementById('scoreboard-list').innerHTML = Object.entries(res.scores).sort((a,b)=>b[1]-a[1]).map(([cat, s]) => `
+        <div style="display:flex; align-items:center; margin-bottom:8px;">
+          <div style="width:90px; font-weight:600; font-size:0.8em;">${cat}</div>
+          <div style="flex:1; height:8px; background:#e2e8f0; border-radius:4px; margin:0 10px; overflow:hidden;">
+            <div style="width:${res.score ? (s/res.score)*100 : 0}%; height:100%; background:${getCatColor(cat)};"></div>
+          </div>
+          <div style="font-size:0.8em;">${s}</div>
+        </div>`).join('');
+
+      let html = text;
+      res.matchedSet.forEach(term => { tokenize(term).forEach(tok => {
+        html = html.replace(wildcardToRegex(tok), m => `<mark style="background:#fef08a; font-weight:bold;">${m}</mark>`);
+      });});
+      document.getElementById('res-text').innerHTML = html;
+
+      document.getElementById('unknown-list').innerHTML = res.unknown.map(w => `
+        <span class="match-chip">${w}
+          <button onclick="qaPopover('${w}','${res.type}')" style="color:var(--success); border:none; background:none; cursor:pointer;">+</button>
+          <button onclick="quickBlock('${w}')" style="color:var(--danger); border:none; background:none; cursor:pointer;">×</button>
+        </span>`).join('');
+
+      renderAdmin(res.matchedSet);
+    }
+
+    function renderAdmin(matchedSet = new Set()) {
+      if (CLIENT_MODE) return;
+      document.getElementById('cat-list').innerHTML = data.categories.map(cat => `
+        <div style="margin-bottom:15px; border-bottom:1px solid var(--border); padding-bottom:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="color:${getCatColor(cat)}">${cat}</strong>
+            <div>
+              <button class="btn btn-secondary btn-icon" onclick="renameCat('${cat}')"><i class="fa-solid fa-edit"></i></button>
+              <button class="btn btn-secondary btn-icon" onclick="toggleEditor('${cat}')"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-danger btn-icon" onclick="delCat('${cat}')"><i class="fa-solid fa-trash"></i></button>
+            </div>
+          </div>
+          <div id="editor-${cat}" class="editor-wrapper">
+            <div class="toolbar">
+              <button onclick="fmt('bold', '${cat}')"><i class="fa-solid fa-bold"></i></button>
+              <button onclick="fmt('italic', '${cat}')"><i class="fa-solid fa-italic"></i></button>
+              <button onclick="fmt('insertUnorderedList', '${cat}')"><i class="fa-solid fa-list"></i></button>
+              <button onclick="saveSelection(); openLinkDialog('${cat}')"><i class="fa-solid fa-link"></i> Button</button>
+              <button onclick="saveDesc('${cat}')" style="margin-left:auto;" class="btn btn-primary btn-sm">Save</button>
+            </div>
+            <div id="content-${cat}" class="editor-content" contenteditable="true" onblur="saveDesc('${cat}')"></div>
+          </div>
+        </div>`).join('');
+
+      data.categories.forEach(cat => {
+        const contentEl = document.getElementById(`content-${cat}`);
+        if (contentEl && data.descriptions[cat]) {
+          contentEl.innerHTML = data.descriptions[cat];
+        }
+      });
+
+      document.getElementById('keywords-list').innerHTML = data.categories.map(cat => `
+        <div style="margin-bottom:15px;">
+          <strong>${cat}</strong>
+          <div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:5px;">
+            ${data.keywords[cat].map((r, i) => `
+              <span class="term ${matchedSet.has(r.w)?'hit':''}">
+                ${r.w}
+                ${r.logic !== 'single' ? `<span class="term-logic">${r.logic.toUpperCase()}</span>` : ''}
+                <small>${r.p}pts</small>
+                <button class="btn-icon" onclick="editRule('${cat}',${i})" style="padding:2px 6px;"><i class="fa-solid fa-edit"></i></button>
+                <small onclick="delRule('${cat}',${i})" style="cursor:pointer;">×</small>
+              </span>
+            `).join('')}
+            <button class="btn btn-primary btn-sm" onclick="qaPopover('','${cat}')">+</button>
+          </div>
+        </div>`).join('');
+
+      document.getElementById('qa-cat').innerHTML = data.categories.map(c => `<option value="${c}">${c}</option>`).join('');
+    }
+
+    function renderHistory() {
+      document.getElementById('history-list').innerHTML = data.history.slice(0, 10).map(i => `
+        <div class="history-item" onclick="restoreFromHistory('${i.url}')">
+          <img src="${i.url}"><div><strong>${i.type}</strong><br><small>Score: ${i.score}</small></div>
+        </div>`).join('');
+    }
+
+    function restoreFromHistory(url) {
+      document.getElementById('preview').src = url;
+      document.getElementById('result-area').style.display = 'block';
+      document.getElementById('empty-state').style.display = 'none';
+    }
+
+    function clearHistory() {
+      if (confirm('Clear recent scans history?')) {
+        data.history = [];
+        save();
+        renderHistory();
+      }
+    }
+
+    function toggleEditor(cat) {
+      const el = document.getElementById(`editor-${cat}`);
+      el.classList.toggle('open');
+      if (el.classList.contains('open')) {
+        const content = document.getElementById(`content-${cat}`);
+        content.focus();
+      }
+    }
+
+    function editRule(cat, index) {
+      const rule = data.keywords[cat][index];
+      document.getElementById('qa-word').value = rule.w;
+      document.getElementById('qa-pts').value = rule.p;
+      document.getElementById('qa-logic').value = rule.logic;
+      document.getElementById('qa-cat').value = cat;
+      document.getElementById('qa-cat').disabled = true;
+      currentEdit = {cat, index};
+      document.querySelector('#qa-popover h3').textContent = 'Edit Rule';
+      document.getElementById('qa-popover').showPopover();
+    }
+
+    function qaPopover(w = '', c) {
+      document.getElementById('qa-word').value = w;
+      document.getElementById('qa-pts').value = 5;
+      document.getElementById('qa-logic').value = 'single';
+      document.getElementById('qa-cat').value = c;
+      document.getElementById('qa-cat').disabled = false;
+      currentEdit = null;
+      document.querySelector('#qa-popover h3').textContent = 'Add Rule';
+      document.getElementById('qa-popover').showPopover();
+    }
+
+    document.getElementById('qa-form').onsubmit = e => {
+      e.preventDefault();
+      const word = document.getElementById('qa-word').value.trim();
+      if (!word) return;
+      const newRule = {
+        w: word,
+        p: parseInt(document.getElementById('qa-pts').value) || 5,
+        logic: document.getElementById('qa-logic').value
+      };
+      const cat = document.getElementById('qa-cat').value;
+
+      if (currentEdit) {
+        data.keywords[currentEdit.cat][currentEdit.index] = newRule;
+        if (currentEdit.cat !== cat) {
+          data.keywords[cat].push(newRule);
+          data.keywords[currentEdit.cat].splice(currentEdit.index, 1);
+        }
+      } else {
+        data.keywords[cat].push(newRule);
+      }
+
+      document.getElementById('qa-cat').disabled = false;
+      currentEdit = null;
+      document.querySelector('#qa-popover h3').textContent = 'Add Rule';
+
+      save();
+      renderAdmin();
+      document.getElementById('qa-popover').hidePopover();
+      document.getElementById('qa-form').reset();
+    };
+
+    function renameCat(oldName) {
+      const newName = prompt('New category name:', oldName);
+      if (newName && newName.trim() && newName.trim() !== oldName) {
+        const trimmed = newName.trim();
+        const index = data.categories.indexOf(oldName);
+        if (index !== -1) data.categories[index] = trimmed;
+
+        if (data.keywords[oldName]) {
+          data.keywords[trimmed] = data.keywords[oldName];
+          delete data.keywords[oldName];
+        }
+        if (data.descriptions[oldName]) {
+          data.descriptions[trimmed] = data.descriptions[oldName];
+          delete data.descriptions[oldName];
+        }
+        save();
+        renderAdmin();
+      }
+    }
+
+    function fmt(cmd, cat) {
+      document.execCommand(cmd, false, null);
+      document.getElementById(`content-${cat}`)?.focus();
+    }
+
+    function openLinkDialog(cat) {
+      activeEditor = cat;
+      document.getElementById('link-dialog').showModal();
+    }
+
+    function insertCustomLink() {
+      let url = document.getElementById('link-url').value.trim();
+      if (!url) return;
+
+      // Automatically add https:// if no protocol
+      if (!/^https?:\/\//i.test(url)) {
+        url = 'https://' + url;
+      }
+
+      const text = document.getElementById('link-text').value.trim() || 'Click Here';
+      const size = document.getElementById('link-size').value;
+
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer'; // security best practice
+      a.className = `btn-link ${size}`;
+      a.textContent = text;
+      a.contentEditable = 'false';
+      a.style.pointerEvents = 'auto';
+
+      const br = document.createElement('br');
+
+      if (activeEditor) {
+        const content = document.getElementById(`content-${activeEditor}`);
+        content.focus();
+
+        if (savedRange) {
+          savedRange.deleteContents();
+          savedRange.insertNode(br);
+          savedRange.insertNode(a);
+          savedRange.collapse(false);
+        } else {
+          content.appendChild(a);
+          content.appendChild(br);
+        }
+      }
+
+      savedRange = null;
+      document.getElementById('link-dialog').close();
+      document.getElementById('link-url').value = '';
+      document.getElementById('link-text').value = '';
+    }
+
+    function saveDesc(cat) {
+      const content = document.getElementById(`content-${cat}`);
+      if (content) {
+        data.descriptions[cat] = content.innerHTML;
+        save();
+      }
+    }
+
+    function addCategory() {
+      const n = document.getElementById('new-cat-input').value.trim();
+      if (n) {
+        data.categories.push(n);
+        data.keywords[n] = [];
+        data.descriptions[n] = '';
+        save();
+        renderAdmin();
+        document.getElementById('new-cat-input').value = '';
+        toggleEditor(n);
+      }
+    }
+
+    function delCat(n) {
+      if (confirm('Delete Category?')) {
+        data.categories = data.categories.filter(c => c !== n);
+        delete data.keywords[n];
+        delete data.descriptions[n];
+        save();
+        renderAdmin();
+      }
+    }
+
+    function delRule(c, i) { data.keywords[c].splice(i, 1); save(); renderAdmin(); }
+
+    function quickBlock(w) { data.blocked.push(w.toLowerCase()); save(); renderAdmin(); }
+
+    function getCatColor(s) {
+      let h = 0;
+      for (let i = 0; i < s.length; i++) h = s.charCodeAt(i) + ((h << 5) - h);
+      return `hsl(${Math.abs(h) % 360}, 65%, 45%)`;
+    }
+
+    const dz = document.getElementById('dropzone');
+    dz.onclick = () => document.getElementById('fileInput').click();
+    dz.ondrop = e => { e.preventDefault(); handleFile(e.dataTransfer.files[0]); };
+    dz.ondragover = e => e.preventDefault();
+    document.getElementById('fileInput').onchange = e => handleFile(e.target.files[0]);
+    document.addEventListener('paste', e => {
+      const item = [...e.clipboardData.items].find(x => x.type.startsWith('image/'));
+      if (item) handleFile(item.getAsFile());
+    });
+
+    function download(content, filename) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([content], {type: 'text/html'}));
+      a.download = filename;
+      a.click();
+    }
+
+    function exportClient() {
+      const clone = document.documentElement.cloneNode(true);
+      clone.querySelectorAll('.admin-only').forEach(e => e.remove());
+      const s = Array.from(clone.querySelectorAll('script')).find(x => x.textContent.includes('let data ='));
+      s.textContent = s.textContent.replace('let CLIENT_MODE = false;', 'let CLIENT_MODE = true;')
+        .replace(/let data = [\s\S]*?};/, `let data = ${JSON.stringify({...data, history: []})};`);
+      download('<!DOCTYPE html>' + clone.outerHTML, 'client-app.html');
+    }
+
+    function exportAdmin() { download('<!DOCTYPE html>' + document.documentElement.outerHTML, 'admin-backup.html'); }
+
+    function resetAll() {
+      if (confirm('Factory Reset? All data will be lost.')) {
+        localStorage.removeItem(STORAGE_KEY);
+        location.reload();
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      if (CLIENT_MODE) {
+        document.querySelectorAll('.admin-only').forEach(e => e.remove());
+        document.getElementById('dashboard').style.gridTemplateColumns = '280px 1fr';
+      }
+      renderAdmin();
+      renderHistory();
+    });
+  </script>
+</body>
+</html>
